@@ -1,0 +1,66 @@
+name: Build Sorena VPN 3.0 APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Extract project payload
+        run: |
+          base64 -d project_payload_gz.b64.txt | tar -xzf -
+          ls -la
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Rust (aarch64-linux-android)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Setup Android SDK & NDK r27c
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-34" \
+            "build-tools;34.0.0" \
+            "ndk;27.2.12479018"
+
+      - name: Build Sorena VPN 3.0 APK
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+        run: |
+          chmod +x build.sh
+          bash build.sh
+
+      - name: Upload SorenaVPN-3.0.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SorenaVPN-3.0-arm64
+          path: build/SorenaVPN-3.0.apk
+
+      - name: Publish public GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.0
+          name: Sorena VPN 3.0 (Rust + Android)
+          body: |
+            Automated build of **Sorena VPN 3.0** (`arm64-v8a`, Android 10+).
+            - Direct APK: `SorenaVPN-3.0.apk`
+            - Built from Rust core (`libsorena.so`) + Xray-core (`AndroidLibXrayLite`).
+          draft: false
+          prerelease: false
+          make_latest: true
+          files: build/SorenaVPN-3.0.apk
